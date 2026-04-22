@@ -3,10 +3,12 @@ import socket
 import threading
 import time
 import webbrowser
+import sys
 from pathlib import Path
 
 
-APP_NAME = "ECharts Export Studio"
+APP_NAME = "ECharts 图表导出图片工具"
+APP_VERSION = "V1.0"
 
 
 def find_free_port(start=4173, end=4299):
@@ -29,7 +31,10 @@ def start_static_server(root_dir, port):
 
 
 def main():
-    app_dir = Path(__file__).resolve().parent
+    if getattr(sys, "frozen", False):
+        app_dir = Path(sys.executable).resolve().parent
+    else:
+        app_dir = Path(__file__).resolve().parent
     dist_dir = app_dir / "dist"
 
     if not dist_dir.exists():
@@ -44,7 +49,7 @@ def main():
     server = start_static_server(dist_dir, port)
     url = f"http://127.0.0.1:{port}"
 
-    print(f"正在启动 {APP_NAME} ...")
+    print(f"正在启动 {APP_NAME} {APP_VERSION} ...")
     print(f"本地地址：{url}")
     print("当前版本为 Vue 离线工作台，导出图片使用图表实例级输出。")
 

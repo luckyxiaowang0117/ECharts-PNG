@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import * as echarts from "echarts";
 
-const RENDER_WIDTH = 1040;
+const RENDER_WIDTH = 1180;
 const RENDER_HEIGHT = 620;
 const TRIM_PADDING = 10;
 
@@ -328,6 +328,7 @@ function estimateRenderSize(option) {
 
   let width = RENDER_WIDTH;
   let height = RENDER_HEIGHT;
+  let rightSafety = 0;
 
   for (const axis of xAxes) {
     if (!axis || typeof axis !== "object") {
@@ -337,7 +338,10 @@ function estimateRenderSize(option) {
     const axisName = String(axis.name || "");
     if (axisName) {
       const isEndAligned = !axis.nameLocation || axis.nameLocation === "end";
-      width += isEndAligned ? Math.max(80, axisName.length * 22) : 0;
+      width += isEndAligned ? Math.max(110, axisName.length * 24) : 0;
+      if (isEndAligned) {
+        rightSafety = Math.max(rightSafety, Math.min(280, 90 + axisName.length * 12));
+      }
       height += axisName.length > 6 ? 12 : 0;
     }
 
@@ -365,6 +369,7 @@ function estimateRenderSize(option) {
   if (series.some((item) => item?.label?.show)) {
     width += 40;
     height += 24;
+    rightSafety = Math.max(rightSafety, 40);
   }
 
   if (legend.length) {
@@ -375,8 +380,10 @@ function estimateRenderSize(option) {
     height += 16;
   }
 
+  width += rightSafety;
+
   return {
-    width: Math.min(width, 1500),
+    width: Math.min(width, 1800),
     height: Math.min(height, 760)
   };
 }

@@ -1,5 +1,8 @@
 node_modules/
 dist/
+build_output/
+.pyinstaller/
+__pycache__/
 .DS_Store
 Thumbs.db
 *.log
