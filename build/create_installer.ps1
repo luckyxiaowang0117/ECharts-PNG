@@ -12,6 +12,7 @@ $icon = Join-Path $root "logo.ico"
 $versionFile = Join-Path $PSScriptRoot "version_info.txt"
 $issFile = Join-Path $PSScriptRoot "EChartsExportTool.iss"
 $targetInstaller = Join-Path $releaseDir "ECharts-图表导出图片工具-V1.0-Setup.exe"
+$distPath = Join-Path $root "dist"
 
 $possibleIscc = @(
     "D:\Inno Setup 6\ISCC.exe",
@@ -26,7 +27,11 @@ if (-not $iscc) {
 
 Push-Location $root
 try {
-    npm run build
+    & npm.cmd run build
+
+    if (-not (Test-Path $distPath)) {
+        throw "dist directory not found: $distPath"
+    }
 
     Remove-Item $buildRoot -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item $releaseDir -Recurse -Force -ErrorAction SilentlyContinue
@@ -39,7 +44,7 @@ try {
         --name "$appName" `
         --icon "$icon" `
         --version-file "$versionFile" `
-        --add-data "$root\\dist;dist" `
+        --add-data "$distPath;dist" `
         --distpath "$pyiDist" `
         --workpath "$pyiWork" `
         --specpath "$buildRoot" `

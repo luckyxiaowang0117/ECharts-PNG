@@ -33,11 +33,19 @@ def start_static_server(root_dir, port):
 def main():
     if getattr(sys, "frozen", False):
         app_dir = Path(sys.executable).resolve().parent
+        bundle_dir = Path(getattr(sys, "_MEIPASS", app_dir))
     else:
         app_dir = Path(__file__).resolve().parent
-    dist_dir = app_dir / "dist"
+        bundle_dir = app_dir
 
-    if not dist_dir.exists():
+    dist_candidates = [
+        app_dir / "dist",
+        bundle_dir / "dist",
+        app_dir / "_internal" / "dist",
+    ]
+    dist_dir = next((path for path in dist_candidates if path.exists()), None)
+
+    if dist_dir is None:
         raise FileNotFoundError(
             "未找到前端构建产物 dist。\n"
             "请先在当前目录执行：\n"
