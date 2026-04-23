@@ -1,7 +1,6 @@
 import http.server
 import socket
 import threading
-import time
 import sys
 from pathlib import Path
 
@@ -9,7 +8,7 @@ import webview
 
 
 APP_NAME = "ECharts 图表导出图片工具"
-APP_VERSION = "V1.0"
+APP_VERSION = "V2.0"
 
 
 def find_free_port(start=4173, end=4299):
@@ -29,6 +28,38 @@ def start_static_server(root_dir, port):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server
+
+
+class WindowApi:
+    def __init__(self):
+        self.window = None
+
+    def bind(self, window):
+        self.window = window
+
+    def minimize(self):
+        if self.window is not None:
+            self.window.minimize()
+
+    def toggle_maximize(self):
+        if self.window is None:
+            return False
+
+        if self.window.maximized:
+            self.window.restore()
+            return False
+
+        self.window.maximize()
+        return True
+
+    def is_maximized(self):
+        if self.window is None:
+            return False
+        return bool(self.window.maximized)
+
+    def close(self):
+        if self.window is not None:
+            self.window.destroy()
 
 
 def main():
@@ -57,16 +88,22 @@ def main():
     port = find_free_port()
     server = start_static_server(dist_dir, port)
     url = f"http://127.0.0.1:{port}"
+    api = WindowApi()
 
     try:
         window = webview.create_window(
             f"{APP_NAME} {APP_VERSION}",
             url,
+            js_api=api,
             width=1480,
             height=960,
             min_size=(1180, 760),
             text_select=True,
+            frameless=True,
+            easy_drag=False,
+            background_color="#0D1015",
         )
+        api.bind(window)
         webview.start(private_mode=False)
     finally:
         server.shutdown()

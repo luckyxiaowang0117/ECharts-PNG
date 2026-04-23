@@ -1,11 +1,11 @@
 #define MyAppId "{{F8D354E7-112E-4F91-B410-5A80EE308A7C}"
 #define MyAppName "ECharts 图表导出图片工具"
-#define MyAppVersion "V1.0"
+#define MyAppVersion "V2.0"
 #define MyAppPublisher "luckyxiaowang0117"
-#define MyAppExeName "ECharts 图表导出图片工具.exe"
-#define MyBuildDir "..\build_output\pyi_dist\ECharts 图表导出图片工具"
+#define MyAppExeName "EChartsExportTool.exe"
+#define MyBuildDir "..\build_output\pyi_dist\EChartsExportTool"
 #define MyOutputDir "..\release"
-#define MyOutputBase "ECharts-图表导出图片工具-V1.0-Setup"
+#define MyOutputBase "ECharts-图表导出图片工具-V2.0-Setup"
 
 [Setup]
 AppId={#MyAppId}
@@ -25,8 +25,8 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-VersionInfoVersion=1.0.0.0
-VersionInfoProductVersion=1.0.0.0
+VersionInfoVersion=2.0.0.0
+VersionInfoProductVersion=2.0.0.0
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Default.isl"

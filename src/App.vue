@@ -1,7 +1,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import * as echarts from "echarts";
+import logoUrl from "../logo.png";
 
+const APP_VERSION = "V2.0";
 const RENDER_WIDTH = 1180;
 const RENDER_HEIGHT = 620;
 const TRIM_PADDING = 10;
@@ -47,9 +49,20 @@ const exampleOption = `{
   }
 }`;
 
+const formatOptions = [
+  { value: "png", label: "PNG 图片" },
+  { value: "jpg", label: "JPG 图片" }
+];
+
+const qualityOptions = [
+  { value: "standard", label: "标准（1x）" },
+  { value: "high", label: "高清（2x）" },
+  { value: "ultra", label: "超清（3x）" }
+];
+
 const state = reactive({
   jsonText: "",
-  quality: "high",
+  quality: "ultra",
   format: "png",
   status: "离线模式已就绪。请先粘贴 ECharts JSON 配置，再开始预览和导出。",
   statusTone: "muted",
@@ -57,14 +70,19 @@ const state = reactive({
   parseMessage: ""
 });
 
+const windowState = reactive({
+  maximized: false
+});
+
 const renderHost = ref(null);
 const chart = ref(null);
 const isRendering = ref(false);
-const isDirty = ref(true);
-const renderVersion = ref(0);
-const pendingRenderId = ref(0);
 const isPreviewOpen = ref(false);
 const previewImageUrl = ref("");
+const formatMenuOpen = ref(false);
+const qualityMenuOpen = ref(false);
+const renderVersion = ref(0);
+const pendingRenderId = ref(0);
 const renderSize = reactive({
   width: RENDER_WIDTH,
   height: RENDER_HEIGHT
@@ -75,74 +93,42 @@ const lineNumbers = computed(() => {
   return Array.from({ length: count }, (_, index) => index + 1).join("\n");
 });
 
-const inspectorFacts = computed(() => {
-  try {
-    const raw = JSON.parse(state.jsonText);
-    const xAxis = ensureList(raw.xAxis);
-    const title = ensureList(raw.title);
-    const series = ensureList(raw.series);
-    const categories = xAxis
-      .filter((axis) => axis && axis.type === "category" && Array.isArray(axis.data))
-      .reduce((max, axis) => Math.max(max, axis.data.length), 0);
-
-    return [
-      `${title.filter((item) => item?.text).length || 0} 个标题`,
-      `${series.length || 0} 条序列`,
-      `${categories || 0} 个类目点`,
-      "按原始配置直接渲染"
-    ];
-  } catch {
-    return ["等待有效 JSON", "预览未更新", "请修复语法错误", "导出策略待确认"];
-  }
-});
-
-const formatLabel = computed(() => (state.format === "png" ? "PNG" : "JPG"));
-const qualityLabel = computed(() => {
-  if (state.quality === "ultra") {
-    return "超清（3x）";
-  }
-  if (state.quality === "standard") {
-    return "标准（1x）";
-  }
-  return "高清（2x）";
-});
+const formatLabel = computed(
+  () => formatOptions.find((item) => item.value === state.format)?.label ?? "PNG 图片"
+);
+const qualityLabel = computed(
+  () => qualityOptions.find((item) => item.value === state.quality)?.label ?? "超清（3x）"
+);
 const pixelRatio = computed(() => {
-  if (state.quality === "ultra") {
-    return 3;
-  }
-  if (state.quality === "standard") {
-    return 1;
-  }
+  if (state.quality === "ultra") return 3;
+  if (state.quality === "standard") return 1;
   return 2;
 });
+const currentToneText = computed(() => (isRendering.value ? "正在渲染" : "准备就绪"));
 
 let renderTimer = null;
 let renderChain = Promise.resolve();
 
-onMounted(async () => {
+onMounted(() => {
   chart.value = echarts.init(renderHost.value, null, { renderer: "canvas" });
   window.__chartStudio = {
-    getChart: () => chart.value,
-    exportPng: (pixelRatio = 2, backgroundColor = "#FFFFFF") =>
-      chart.value?.getDataURL({
-        type: "png",
-        pixelRatio,
-        backgroundColor,
-        excludeComponents: ["toolbox"]
-      })
+    getChart: () => chart.value
   };
+
+  window.addEventListener("click", handleWindowClick);
+  syncWindowState();
 });
 
 onBeforeUnmount(() => {
   clearTimeout(renderTimer);
   chart.value?.dispose();
+  window.removeEventListener("click", handleWindowClick);
   delete window.__chartStudio;
 });
 
 watch(
   () => state.jsonText,
   () => {
-    isDirty.value = true;
     clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
       renderChart({ announce: false });
@@ -150,10 +136,44 @@ watch(
   }
 );
 
+function handleWindowClick(event) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) {
+    return;
+  }
+
+  if (!target.closest("[data-menu='format']")) {
+    formatMenuOpen.value = false;
+  }
+  if (!target.closest("[data-menu='quality']")) {
+    qualityMenuOpen.value = false;
+  }
+}
+
+function toggleMenu(kind) {
+  if (kind === "format") {
+    formatMenuOpen.value = !formatMenuOpen.value;
+    qualityMenuOpen.value = false;
+    return;
+  }
+
+  qualityMenuOpen.value = !qualityMenuOpen.value;
+  formatMenuOpen.value = false;
+}
+
+function selectFormat(value) {
+  state.format = value;
+  formatMenuOpen.value = false;
+}
+
+function selectQuality(value) {
+  state.quality = value;
+  qualityMenuOpen.value = false;
+}
+
 async function renderChart({ announce = true } = {}) {
   pendingRenderId.value += 1;
   const requestId = pendingRenderId.value;
-
   renderChain = renderChain.then(() => performRender(requestId, announce));
   return renderChain;
 }
@@ -167,7 +187,6 @@ async function performRender(requestId, announce) {
   if (!sourceText) {
     state.parseMessage = "";
     chart.value.clear();
-    isDirty.value = false;
     state.status = "编辑区为空。请粘贴 ECharts JSON 配置。";
     state.statusTone = "muted";
     return;
@@ -207,7 +226,6 @@ async function performRender(requestId, announce) {
       return;
     }
 
-    isDirty.value = false;
     state.status = announce
       ? "图表已重新渲染，当前预览即为导出基准。"
       : "预览已同步为当前导出基准。";
@@ -249,7 +267,7 @@ async function openPreview() {
   });
   previewImageUrl.value = await trimImageWhitespace(previewImageUrl.value, "#FFFFFF", TRIM_PADDING);
   isPreviewOpen.value = true;
-  state.status = "预览窗口已打开，当前显示为原始配置渲染后自动裁边的图表。";
+  state.status = "预览窗口已打开，当前显示为导出基准图。";
   state.statusTone = "ok";
 }
 
@@ -269,12 +287,10 @@ async function exportChart() {
     return;
   }
 
-  const backgroundColor = "#FFFFFF";
-
   const dataUrl = chart.value.getDataURL({
     type: "png",
     pixelRatio: pixelRatio.value,
-    backgroundColor,
+    backgroundColor: "#FFFFFF",
     excludeComponents: ["toolbox"]
   });
   const trimmedDataUrl = await trimImageWhitespace(dataUrl, "#FFFFFF", TRIM_PADDING);
@@ -287,7 +303,7 @@ async function exportChart() {
   }
 
   state.lastExportAt = new Date().toLocaleString("zh-CN");
-  state.status = `${formatLabel.value} 已导出。图片来自图表实例本身，不包含浏览器空白区域。`;
+  state.status = `${formatLabel.value} 已导出。`;
   state.statusTone = "ok";
 }
 
@@ -301,6 +317,40 @@ function clearEditor() {
   state.jsonText = "";
   state.status = "编辑器已清空。";
   state.statusTone = "muted";
+}
+
+async function withWindowApi(callback) {
+  if (!window.pywebview?.api) {
+    return;
+  }
+
+  try {
+    await callback(window.pywebview.api);
+  } catch {
+    // Ignore shell action failures to keep the editor responsive.
+  }
+}
+
+async function minimizeWindow() {
+  await withWindowApi((api) => api.minimize());
+}
+
+async function toggleMaximize() {
+  await withWindowApi(async (api) => {
+    const maximized = await api.toggle_maximize();
+    windowState.maximized = Boolean(maximized);
+  });
+}
+
+async function closeWindow() {
+  await withWindowApi((api) => api.close());
+}
+
+async function syncWindowState() {
+  await withWindowApi(async (api) => {
+    const maximized = await api.is_maximized();
+    windowState.maximized = Boolean(maximized);
+  });
 }
 
 function ensureList(value) {
@@ -331,9 +381,7 @@ function estimateRenderSize(option) {
   let rightSafety = 0;
 
   for (const axis of xAxes) {
-    if (!axis || typeof axis !== "object") {
-      continue;
-    }
+    if (!axis || typeof axis !== "object") continue;
 
     const axisName = String(axis.name || "");
     if (axisName) {
@@ -347,19 +395,13 @@ function estimateRenderSize(option) {
 
     if (Array.isArray(axis.data)) {
       const longest = axis.data.reduce((max, item) => Math.max(max, String(item).length), 0);
-      if (longest > 8) {
-        width += 40;
-      }
-      if (axis.data.length >= 8) {
-        width += 40;
-      }
+      if (longest > 8) width += 40;
+      if (axis.data.length >= 8) width += 40;
     }
   }
 
   for (const axis of yAxes) {
-    if (!axis || typeof axis !== "object") {
-      continue;
-    }
+    if (!axis || typeof axis !== "object") continue;
     const axisName = String(axis.name || "");
     if (axisName) {
       width += Math.max(24, axisName.length * 8);
@@ -372,13 +414,8 @@ function estimateRenderSize(option) {
     rightSafety = Math.max(rightSafety, 40);
   }
 
-  if (legend.length) {
-    height += 20;
-  }
-
-  if (title.some((item) => item?.text)) {
-    height += 16;
-  }
+  if (legend.length) height += 20;
+  if (title.some((item) => item?.text)) height += 16;
 
   width += rightSafety;
 
@@ -392,14 +429,10 @@ function waitForChartReady(chartInstance) {
   return new Promise((resolve) => {
     let settled = false;
     const finalize = () => {
-      if (settled) {
-        return;
-      }
+      if (settled) return;
       settled = true;
       chartInstance.off("finished", finalize);
-      requestAnimationFrame(() => {
-        requestAnimationFrame(resolve);
-      });
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
     };
 
     chartInstance.off("finished", finalize);
@@ -449,9 +482,9 @@ function convertPngToJpg(dataUrl, fillColor) {
       context.drawImage(image, 0, 0);
       resolve(canvas.toDataURL("image/jpeg", 0.95));
     };
-      image.src = dataUrl;
-    });
-  }
+    image.src = dataUrl;
+  });
+}
 
 function trimImageWhitespace(dataUrl, backgroundColor = "#FFFFFF", padding = 10) {
   return new Promise((resolve) => {
@@ -474,9 +507,7 @@ function trimImageWhitespace(dataUrl, backgroundColor = "#FFFFFF", padding = 10)
         for (let x = 0; x < width; x += 1) {
           const index = (y * width + x) * 4;
           const alpha = data[index + 3];
-          if (alpha === 0) {
-            continue;
-          }
+          if (alpha === 0) continue;
 
           const red = data[index];
           const green = data[index + 1];
@@ -520,6 +551,7 @@ function hexToRgb(value) {
   const full = normalized.length === 3
     ? normalized.split("").map((item) => item + item).join("")
     : normalized;
+
   return {
     r: Number.parseInt(full.slice(0, 2), 16),
     g: Number.parseInt(full.slice(2, 4), 16),
@@ -533,36 +565,48 @@ function hexToRgb(value) {
     <div class="ambient ambient-a"></div>
     <div class="ambient ambient-b"></div>
 
-    <header class="topbar">
-      <div class="brandblock">
-        <p class="eyebrow">Offline Visual Export Workbench</p>
-        <h1>ECharts Export Studio</h1>
-        <p class="subline">
-          Vue 工作台负责预览与导出，图片直接来自图表实例本身，因此不会再把浏览器外围空白一起截进去。
-        </p>
+    <header class="titlebar pywebview-drag-region">
+      <div class="titlebar-brand">
+        <div class="brand-mark">
+          <img :src="logoUrl" alt="logo" />
+        </div>
+        <div class="brand-copy">
+          <strong>ECharts 图表导出图片工具</strong>
+          <span>Version {{ APP_VERSION }}</span>
+        </div>
       </div>
 
-      <div class="topmeta">
-        <div class="meta-chip">
-          <span>状态</span>
-          <strong :class="`tone-${state.statusTone}`">{{ isRendering ? "正在渲染" : "准备就绪" }}</strong>
-        </div>
-        <div class="meta-chip">
-          <span>导出</span>
-          <strong>{{ formatLabel }} / {{ qualityLabel }}</strong>
-        </div>
-        <div class="meta-chip">
-          <span>最近导出</span>
-          <strong>{{ state.lastExportAt || "尚未导出" }}</strong>
-        </div>
+      <div class="titlebar-actions">
+        <button class="titlebar-button" @click="minimizeWindow" title="最小化">一</button>
+        <button class="titlebar-button" @click="toggleMaximize" :title="windowState.maximized ? '还原' : '最大化'">
+          {{ windowState.maximized ? "❐" : "□" }}
+        </button>
+        <button class="titlebar-button danger" @click="closeWindow" title="关闭">×</button>
       </div>
     </header>
+
+    <section class="hero-strip">
+      <div>
+        <p class="eyebrow">桌面图表工作台</p>
+        <h1>一键粘贴配置，稳定导出图表图片</h1>
+      </div>
+      <div class="hero-status">
+        <div class="status-pill">
+          <span>状态</span>
+          <strong :class="`tone-${state.statusTone}`">{{ currentToneText }}</strong>
+        </div>
+        <div class="status-pill">
+          <span>默认清晰度</span>
+          <strong>超清（3x）</strong>
+        </div>
+      </div>
+    </section>
 
     <main class="workspace">
       <section class="editor-panel panel">
         <div class="panel-head">
           <div>
-            <p class="panel-kicker">Source</p>
+            <p class="panel-kicker">配置输入</p>
             <h2>JSON 配置编辑区</h2>
           </div>
           <div class="head-actions">
@@ -583,7 +627,10 @@ function hexToRgb(value) {
         </div>
 
         <div class="editor-footer">
-          <p class="status-copy" :class="`tone-${state.statusTone}`">{{ state.status }}</p>
+          <div class="status-stack">
+            <p class="status-copy" :class="`tone-${state.statusTone}`">{{ state.status }}</p>
+            <p class="status-meta">最近导出：{{ state.lastExportAt || "尚未导出" }}</p>
+          </div>
           <p v-if="state.parseMessage" class="error-copy">JSON 错误：{{ state.parseMessage }}</p>
         </div>
       </section>
@@ -591,44 +638,76 @@ function hexToRgb(value) {
       <aside class="inspector panel">
         <div class="panel-head compact">
           <div>
-            <p class="panel-kicker">Inspector</p>
+            <p class="panel-kicker">导出控制</p>
             <h2>导出控制台</h2>
           </div>
         </div>
 
         <div class="control-group">
           <label>导出格式</label>
-          <select v-model="state.format">
-            <option value="png">PNG</option>
-            <option value="jpg">JPG</option>
-          </select>
+          <div class="select-shell" data-menu="format">
+            <button class="select-trigger" @click="toggleMenu('format')">
+              <span>{{ formatLabel }}</span>
+              <span class="select-arrow" :class="{ open: formatMenuOpen }">⌄</span>
+            </button>
+            <div v-if="formatMenuOpen" class="select-menu">
+              <button
+                v-for="option in formatOptions"
+                :key="option.value"
+                class="select-option"
+                :class="{ active: state.format === option.value }"
+                @click="selectFormat(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div class="grid-fields compact">
-          <label>
-            清晰度
-            <select v-model="state.quality">
-              <option value="standard">标准（1x）</option>
-              <option value="high">高清（2x）</option>
-              <option value="ultra">超清（3x）</option>
-            </select>
-          </label>
+        <div class="control-group">
+          <label>清晰度</label>
+          <div class="select-shell" data-menu="quality">
+            <button class="select-trigger" @click="toggleMenu('quality')">
+              <span>{{ qualityLabel }}</span>
+              <span class="select-arrow" :class="{ open: qualityMenuOpen }">⌄</span>
+            </button>
+            <div v-if="qualityMenuOpen" class="select-menu">
+              <button
+                v-for="option in qualityOptions"
+                :key="option.value"
+                class="select-option"
+                :class="{ active: state.quality === option.value }"
+                @click="selectQuality(option.value)"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+          </div>
         </div>
 
-        <button class="ghost preview-button" @click="openPreview">预览图表</button>
-        <button class="export-button" @click="exportChart">导出 {{ formatLabel }}</button>
+        <div class="action-cluster">
+          <button class="ghost preview-button" @click="openPreview">预览图表</button>
+          <button class="export-button" @click="exportChart">导出 {{ state.format === "png" ? "PNG" : "JPG" }}</button>
+        </div>
 
-        <div class="fact-list">
-          <p v-for="fact in inspectorFacts" :key="fact">{{ fact }}</p>
+        <div class="summary-block">
+          <div class="summary-row">
+            <span>输出背景</span>
+            <strong>白底导出</strong>
+          </div>
+          <div class="summary-row">
+            <span>导出策略</span>
+            <strong>原始配置渲染</strong>
+          </div>
+          <div class="summary-row">
+            <span>预览方式</span>
+            <strong>弹窗完整查看</strong>
+          </div>
         </div>
 
         <div class="note-block">
-          <h3>当前导出逻辑</h3>
-          <ul>
-            <li>不再自动改写标题、坐标轴、grid、标签或边距。</li>
-            <li>预览会以弹窗形式展示，并在弹窗中按比例适配完整图表。</li>
-            <li>图表按原始配置直接渲染，并使用带少量安全余量的画布后再自动裁边。</li>
-          </ul>
+          <h3>使用提醒</h3>
+          <p>右侧控制台已固定，不会因左侧粘贴数据而跳动。预览和导出始终基于当前编辑区中的 JSON。</p>
         </div>
       </aside>
     </main>
@@ -637,7 +716,7 @@ function hexToRgb(value) {
       <div class="preview-dialog">
         <div class="preview-dialog-head">
           <div>
-            <p class="panel-kicker">Preview</p>
+            <p class="panel-kicker">图表预览</p>
             <h2>图表预览</h2>
           </div>
           <button class="ghost close-button" @click="closePreview">关闭</button>
