@@ -2,9 +2,10 @@ import http.server
 import socket
 import threading
 import time
-import webbrowser
 import sys
 from pathlib import Path
+
+import webview
 
 
 APP_NAME = "ECharts 图表导出图片工具"
@@ -57,17 +58,16 @@ def main():
     server = start_static_server(dist_dir, port)
     url = f"http://127.0.0.1:{port}"
 
-    print(f"正在启动 {APP_NAME} {APP_VERSION} ...")
-    print(f"本地地址：{url}")
-    print("当前版本为 Vue 离线工作台，导出图片使用图表实例级输出。")
-
-    webbrowser.open(url)
-
     try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("\n正在关闭本地服务...")
+        window = webview.create_window(
+            f"{APP_NAME} {APP_VERSION}",
+            url,
+            width=1480,
+            height=960,
+            min_size=(1180, 760),
+            text_select=True,
+        )
+        webview.start(private_mode=False)
     finally:
         server.shutdown()
         server.server_close()

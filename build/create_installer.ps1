@@ -41,10 +41,13 @@ try {
         --noconfirm `
         --clean `
         --onedir `
+        --noconsole `
         --name "$appName" `
         --icon "$icon" `
         --version-file "$versionFile" `
         --add-data "$distPath;dist" `
+        --hidden-import webview `
+        --collect-submodules webview `
         --distpath "$pyiDist" `
         --workpath "$pyiWork" `
         --specpath "$buildRoot" `
